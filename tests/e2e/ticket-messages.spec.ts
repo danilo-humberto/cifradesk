@@ -71,15 +71,14 @@ test('jornada de solicitante, integrante, terceiro e administrador isola nota e 
     }
     const staff = await member.newPage();
     await staff.goto(`/requests/${ticket.id}`);
-    await composer(staff).getByRole('combobox', { name: 'Visibilidade' }).click();
-    await staff.getByRole('option', { name: 'Nota interna', exact: true }).click();
+    await staff.getByRole('tab', { name: 'Comentário particular', exact: true }).click();
     await composer(staff).getByLabel('Texto da mensagem').fill('Nota reservada do setor');
     await composer(staff).getByLabel('Adicionar arquivos à mensagem').setInputFiles(file);
     await composer(staff).getByRole('button', { name: 'Enviar nota interna', exact: true }).click();
     await expect(message(staff, 'Nota reservada do setor').getByRole('link', { name: file.name })).toBeVisible();
     const internal = await database().ticketAttachment.findFirstOrThrow({ where: { ticketId: ticket.id } });
     await page.goto(`/requests/${ticket.id}`);
-    await expect(composer(page).getByRole('combobox', { name: 'Visibilidade' })).toHaveCount(0);
+    await expect(composer(page).getByRole('tab', { name: 'Comentário particular' })).toHaveCount(0);
     await expect(conversation(page)).not.toContainText('Nota reservada');
     await expect(conversation(page)).not.toContainText(file.name);
     expect((await request.get(`/api/tickets/${ticket.id}/messages`)).status()).toBe(200);
@@ -90,10 +89,14 @@ test('jornada de solicitante, integrante, terceiro e administrador isola nota e 
     await expect(message(page, 'Solicitação compartilhada')).toBeVisible();
     await staff.getByRole('button', { name: 'Atualizar chamado', exact: true }).click();
     await expect(message(staff, 'Solicitação compartilhada')).toBeVisible();
-    await composer(staff).getByRole('combobox', { name: 'Visibilidade' }).click();
-    await staff.getByRole('option', { name: 'Mensagem compartilhada', exact: true }).click();
+    await staff.getByRole('tab', { name: 'Comentário público', exact: true }).click();
     await composer(staff).getByLabel('Texto da mensagem').fill('Resposta do integrante');
-    await composer(staff).getByRole('button', { name: 'Enviar mensagem', exact: true }).click();
+    const refreshed = staff.waitForResponse(async response => {
+      if (response.request().method() !== 'GET' || new URL(response.url()).pathname !== `/api/tickets/${ticket.id}/messages` || !response.ok()) return false;
+      const data = await response.json();
+      return data.items.some((item: { markdown: string }) => item.markdown === 'Resposta do integrante');
+    });
+    await Promise.all([refreshed, composer(staff).getByRole('button', { name: 'Enviar mensagem', exact: true }).click()]);
     await expect(message(staff, 'Resposta do integrante')).toBeVisible();
     await page.reload();
     await expect(message(page, 'Resposta do integrante')).toBeVisible();
@@ -138,18 +141,19 @@ test('edita texto e arquivos, mostra versões seguras, remove download e exclui 
   await expect(updated.getByRole('link', { name: 'novo.txt' })).toBeVisible();
   const newDownload = await updated.getByRole('link', { name: 'novo.txt' }).getAttribute('href');
   expect((await request.get(download!)).status()).toBe(404);
-  await updated.getByRole('button', { name: 'Versões', exact: true }).click();
+  await updated.getByRole('button', { name: 'Opções do comentário', exact: true }).press('Enter');
+  await page.getByRole('menuitem', { name: 'Versões', exact: true }).press('Enter');
   const versions = page.getByRole('dialog', { name: 'Versões da mensagem' });
   await expect(versions.getByText('Versão 1', { exact: true })).toBeVisible();
   await expect(versions.getByText(`${file.name} · Indisponível`, { exact: true })).toBeVisible();
   await expect(versions.getByRole('link', { name: file.name })).toHaveCount(0);
   await expect(versions.locator('img, script, iframe, a[href^="javascript:"]')).toHaveCount(0);
   await page.keyboard.press('Escape');
-  await expect(updated.getByRole('button', { name: 'Versões', exact: true })).toBeFocused();
+  await expect(updated.getByRole('button', { name: 'Opções do comentário', exact: true })).toBeFocused();
   await updated.getByRole('button', { name: 'Excluir', exact: true }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Excluir mensagem', exact: true }).click();
   await expect(conversation(page).getByText('Mensagem excluída.', { exact: true })).toBeVisible();
-  await expect(conversation(page).getByRole('button', { name: 'Versões', exact: true })).toHaveCount(0);
+  await expect(conversation(page).getByRole('button', { name: 'Opções do comentário', exact: true })).toHaveCount(0);
   await page.reload();
   await expect(conversation(page)).not.toContainText('Mensagem corrigida');
   await expect(conversation(page).getByRole('link', { name: 'novo.txt' })).toHaveCount(0);
@@ -205,6 +209,7 @@ test('perda da resposta preserva texto e arquivo e repete o mesmo envio sem dupl
   await expect(composer(page).getByRole('alert')).toBeVisible();
   await expect(composer(page).getByLabel('Texto da mensagem')).toHaveValue('Rascunho preservado');
   await expect(composer(page).getByRole('list', { name: 'Arquivos da mensagem' })).toContainText(file.name);
+  await expect(page.locator('[data-sonner-toast][data-type=error]')).toHaveCount(0);
   await composer(page).getByRole('button', { name: 'Tentar o mesmo envio', exact: true }).click();
   await expect(composer(page).getByLabel('Texto da mensagem')).toHaveValue('');
   expect(await database().ticketMessage.count({ where: { ticketId: ticket.id } })).toBe(1);
@@ -231,7 +236,7 @@ test('falha de edição conserva rascunho e consulta antes de reaplicar resposta
   await expect(editor.getByLabel('Texto da mensagem')).toHaveValue('Edição com resposta perdida');
   await expect(editor.getByRole('button', { name: 'Salvar mensagem', exact: true })).toBeDisabled();
   await editor.getByRole('button', { name: 'Conferir versão atual', exact: true }).click();
-  await expect(editor.getByText('Edição com resposta perdida', { exact: true })).toBeVisible();
+  await expect(editor.getByRole('paragraph').filter({ hasText: /^Edição com resposta perdida$/ })).toBeVisible();
   expect(attempts).toBe(1);
   await editor.getByRole('button', { name: 'Cancelar edição', exact: true }).click();
   await expect(message(page, 'Edição com resposta perdida')).toBeVisible();
@@ -243,15 +248,15 @@ test('página de conversa, somente arquivos, chamado fechado e setor desativado'
   await database().ticketMessage.createMany({ data: Array.from({ length: 21 }, (_, index) => ({ ticketId: ticket.id, authorId: identity.id, markdown: `Mensagem paginada ${String(index).padStart(2, '0')}`, visibility: 'SHARED' as const, createdAt: new Date(Date.now() - (21 - index) * 1000) })) });
   await page.goto(`/requests/${ticket.id}`);
   await expect(conversation(page).getByRole('article')).toHaveCount(20);
-  await conversation(page).getByRole('navigation', { name: 'Paginação da conversa' }).getByRole('button', { name: 'Próxima' }).click();
+  await conversation(page).getByRole('button', { name: 'Mostrar comentários anteriores' }).click();
   await expect(message(page, 'Mensagem paginada 00')).toBeVisible();
-  await expect(conversation(page).getByRole('article')).toHaveCount(1);
+  await expect(conversation(page).getByRole('article')).toHaveCount(21);
   await database().ticket.update({ where: { id: ticket.id }, data: { status: 'CLOSED' } });
   await page.getByRole('button', { name: 'Atualizar chamado', exact: true }).click();
   await composer(page).getByLabel('Adicionar arquivos à mensagem').setInputFiles(file);
   await composer(page).getByRole('button', { name: 'Enviar mensagem', exact: true }).click();
   await expect(conversation(page).getByRole('link', { name: file.name })).toBeVisible();
-  await expect(conversation(page).getByRole('navigation', { name: 'Paginação da conversa' })).toContainText('Página 1');
+  await expect(conversation(page).getByRole('navigation', { name: 'Paginação da conversa' })).toHaveCount(0);
   await database().department.update({ where: { id: ticket.department.id }, data: { active: false } });
   await page.getByRole('button', { name: 'Atualizar chamado', exact: true }).click();
   await expect(composer(page)).toHaveCount(0);
@@ -280,7 +285,7 @@ test('validação, teclado, foco, temas e tela pequena', async ({ page, identity
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(await composer(page).getByRole('button', { name: 'Enviar mensagem', exact: true }).evaluate(element => getComputedStyle(element).cursor)).toBe('pointer');
     await conversation(page).screenshot({ path: `.local/conversation-${testInfo.project.name}-${theme}.png` });
-    await conversation(page).getByRole('heading', { name: 'Conversa', exact: true }).scrollIntoViewIfNeeded();
+    await conversation(page).getByRole('heading', { name: 'Comentários', exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: `.local/conversation-viewport-${testInfo.project.name}-${theme}.png` });
   }
 });
@@ -294,7 +299,7 @@ test('integrante lê sem editar mensagem alheia e exclusão usa a versão confir
     await staff.goto(`/requests/${ticket.id}`);
     await expect(message(staff, 'Mensagem do solicitante').getByRole('button', { name: 'Editar', exact: true })).toHaveCount(0);
     await expect(message(staff, 'Mensagem do solicitante').getByRole('button', { name: 'Excluir', exact: true })).toHaveCount(0);
-    await expect(message(staff, 'Mensagem do solicitante').getByRole('button', { name: 'Versões', exact: true })).toBeVisible();
+    await expect(message(staff, 'Mensagem do solicitante').getByRole('button', { name: 'Opções do comentário', exact: true })).toBeVisible();
     await page.goto(`/requests/${ticket.id}`);
     await message(page, 'Mensagem do solicitante').getByRole('button', { name: 'Excluir', exact: true }).click();
     const changed = await request.patch(`/api/tickets/${ticket.id}/messages/${saved.id}`, { headers: { Origin: baseURL! }, multipart: { expectedVersion: '1', markdown: 'Alteração antes de excluir', retainedAttachmentIds: '[]' } });
@@ -339,8 +344,7 @@ test('perda parcial de capacidade libera edição e permite revisar visibilidade
   await send(request, baseURL!, ticket.id, 'Mensagem compartilhada atual');
   await send(request, baseURL!, ticket.id, 'Nota interna publicada', 'INTERNAL');
   await page.goto(`/requests/${ticket.id}`);
-  await composer(page).getByRole('combobox', { name: 'Visibilidade' }).click();
-  await page.getByRole('option', { name: 'Nota interna', exact: true }).click();
+  await page.getByRole('tab', { name: 'Comentário particular', exact: true }).click();
   await composer(page).getByLabel('Texto da mensagem').fill('Rascunho interno privado');
   await message(page, 'Nota interna publicada').getByRole('button', { name: 'Editar', exact: true }).click();
   await database().departmentMembership.deleteMany({ where: { userId: identity.id, departmentId: ticket.department.id } });
@@ -349,13 +353,12 @@ test('perda parcial de capacidade libera edição e permite revisar visibilidade
   await expect(page.getByRole('form', { name: 'Editar mensagem', exact: true })).toHaveCount(0);
   await expect(conversation(page).getByRole('button', { name: 'Encerrar edição', exact: true })).toBeVisible();
   await conversation(page).getByRole('button', { name: 'Encerrar edição', exact: true }).click();
-  const navigation = conversation(page).getByRole('navigation', { name: 'Paginação da conversa' });
-  await expect(navigation.getByRole('button', { name: 'Próxima' })).toBeEnabled();
+  const older = conversation(page).getByRole('button', { name: 'Mostrar comentários anteriores' });
+  await expect(older).toBeEnabled();
   await expect(message(page, 'Mensagem compartilhada atual').getByRole('button', { name: 'Editar', exact: true })).toBeEnabled();
   await expect(composer(page).getByLabel('Texto da mensagem')).toHaveValue('Rascunho interno privado');
   await expect(composer(page).getByRole('button', { name: 'Enviar nota interna', exact: true })).toBeDisabled();
-  await composer(page).getByRole('combobox', { name: 'Visibilidade' }).click();
-  await page.getByRole('option', { name: 'Mensagem compartilhada', exact: true }).click();
+  await page.getByRole('tab', { name: 'Comentário público', exact: true }).click();
   await expect(composer(page).getByLabel('Texto da mensagem')).toHaveValue('Rascunho interno privado');
   await composer(page).getByLabel('Texto da mensagem').fill('Compartilhado após revisar');
   await composer(page).getByRole('button', { name: 'Enviar mensagem', exact: true }).click();
@@ -367,6 +370,6 @@ test('perda parcial de capacidade libera edição e permite revisar visibilidade
   await expect(page.getByRole('form', { name: 'Editar mensagem', exact: true })).toHaveCount(0);
   await expect(conversation(page).getByRole('button', { name: 'Encerrar edição', exact: true })).toBeVisible();
   await conversation(page).getByRole('button', { name: 'Encerrar edição', exact: true }).click();
-  await expect(navigation.getByRole('button', { name: 'Próxima' })).toBeEnabled();
+  await expect(older).toBeEnabled();
   await expect(composer(page)).toHaveCount(0);
 });

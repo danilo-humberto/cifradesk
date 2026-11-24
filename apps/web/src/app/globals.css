@@ -246,3 +246,12 @@ html[data-theme-transition="radial"]::view-transition-group(root) { animation: n
 [data-collapsible="icon"] .sidebar-navigation-link { justify-content: center; }
 [data-collapsible="icon"] .sidebar-navigation-link .sidebar-label,
 [data-collapsible="icon"] .sidebar-open-ticket .sidebar-label { display: none; }
+.message-input { position: relative; }
+.message-input textarea { display: block; min-height: 5rem; padding-bottom: 1.75rem; }
+.message-count { position: absolute; right: .75rem; bottom: .375rem; pointer-events: none; }
+.message-file-input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.message-submit { float: right; }
+@media (min-width: 64rem) {
+  aside > [data-slot="card"]:has([aria-label="Conversa do chamado"]),
+  [aria-label="Conversa do chamado"] { height: 100%; }
+}
