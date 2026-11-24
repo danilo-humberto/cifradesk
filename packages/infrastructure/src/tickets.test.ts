@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { tx, db } = vi.hoisted(() => {
   const tx = { $executeRaw: vi.fn(), user: { findUnique: vi.fn() }, department: { findUnique: vi.fn() },
-    departmentMembership: { findUnique: vi.fn() }, ticket: { create: vi.fn() },
+    departmentMembership: { findFirst: vi.fn() }, ticket: { create: vi.fn() },
     ticketActivity: { create: vi.fn() }, outboxEvent: { create: vi.fn() } };
   return { tx, db: { $transaction: vi.fn(async (fn: (value: typeof tx) => unknown) => fn(tx)) } };
 });
@@ -15,7 +15,7 @@ describe('ticket opening', () => {
     vi.clearAllMocks();
     tx.user.findUnique.mockResolvedValue({ id: 'actor', status: 'ACTIVE', name: 'Nome da conta', authVersion: 2 });
     tx.department.findUnique.mockResolvedValue({ id: destination, active: true });
-    tx.departmentMembership.findUnique.mockResolvedValue({ department: { id: origin, name: 'Origem', active: true } });
+    tx.departmentMembership.findFirst.mockResolvedValue({ department: { id: origin, name: 'Origem', active: true } });
     tx.ticket.create.mockImplementation(async ({ data }) => ({ ...data, id: 'ticket', number: 1, status: 'OPEN', priority: 'NORMAL', version: 1 }));
   });
   it('uses the authenticated actor and server snapshots, records shared history and minimal outbox', async () => {
@@ -27,6 +27,14 @@ describe('ticket opening', () => {
   it('keeps the creator separate from a freely supplied beneficiary', async () => {
     await createTicket({ id: 'actor', authVersion: 2 }, { ...input, requestedFor: 'OTHER', requesterName: 'José da Silva' });
     expect(tx.ticket.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ createdById: 'actor', requesterName: 'José da Silva' }) }));
+  });
+  it('refuses a beneficiary with an inactive origin or a creator without active membership', async () => {
+    const other = { ...input, requestedFor: 'OTHER', requesterName: 'José da Silva' };
+    tx.department.findUnique.mockResolvedValue({ active: false });
+    await expect(createTicket({ id: 'actor', authVersion: 2 }, other)).rejects.toMatchObject({ status: 400 });
+    tx.departmentMembership.findFirst.mockResolvedValue(null);
+    await expect(createTicket({ id: 'actor', authVersion: 2 }, other)).rejects.toMatchObject({ status: 403 });
+    expect(tx.ticket.create).not.toHaveBeenCalled();
   });
   it.each([{ createdById: 'forged' }, { priority: 'URGENT' }, { requesterName: 'forged' }, { title: 'no' }])('rejects invalid or forged body %j', async patch => {
     await expect(createTicket({ id: 'actor', authVersion: 2 }, { ...input, ...patch })).rejects.toThrow();
@@ -40,14 +48,14 @@ describe('ticket opening', () => {
     await expect(createTicket({ id: 'actor', authVersion: 1 }, input)).rejects.toMatchObject({ status: 401 });
   });
   it('requires an active origin membership even for administrators', async () => {
-    tx.departmentMembership.findUnique.mockResolvedValue(null);
+    tx.departmentMembership.findFirst.mockResolvedValue(null);
     await expect(createTicket({ id: 'actor', authVersion: 2 }, input)).rejects.toMatchObject({ status: 403 });
     expect(tx.ticket.create).not.toHaveBeenCalled();
   });
   it('rejects inactive origin and destination departments', async () => {
-    tx.departmentMembership.findUnique.mockResolvedValue({ department: { active: false } });
+    tx.departmentMembership.findFirst.mockResolvedValue({ department: { active: false } });
     await expect(createTicket({ id: 'actor', authVersion: 2 }, input)).rejects.toMatchObject({ status: 403 });
-    tx.departmentMembership.findUnique.mockResolvedValue({ department: { active: true } });
+    tx.departmentMembership.findFirst.mockResolvedValue({ department: { active: true } });
     tx.department.findUnique.mockResolvedValue({ active: false });
     await expect(createTicket({ id: 'actor', authVersion: 2 }, input)).rejects.toMatchObject({ status: 400 });
   });

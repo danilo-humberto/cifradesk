@@ -116,3 +116,5 @@ Consultas incluem usuário/chamado/página na chave; mutações e o botão “At
 Perda parcial de capacidade não converte uma nota em mensagem compartilhada. Se o solicitante perde vínculo com o setor, o rascunho interno permanece em memória, com envio bloqueado e aviso; o seletor permite escolher explicitamente a visibilidade compartilhada após revisar o conteúdo. Edição que perdeu capacidade fica oculta, com ação externa “Encerrar edição” para liberar navegação, inclusive se o setor foi desativado. Nenhum texto de nota publicada é exibido nesse aviso.
 
 O foco após validação/envio/cancelamento é restaurado em efeito do React, depois de atualizar os elementos: campo de texto já habilitado e painel visível; gatilho de edição habilitado, ou título da conversa se o gatilho saiu da tela. Isso evita tentar focar controles ainda desabilitados durante a publicação ou fechamento do editor.
+
+Na abertura para outra pessoa, o criador precisa ter vínculo ativo e escolhe o departamento da pessoa atendida entre todos os departamentos ativos. Na abertura para si, a origem deve ser um dos próprios vínculos ativos.
