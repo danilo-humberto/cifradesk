@@ -26,7 +26,7 @@ Por solicitação explícita, título, descrição e nome de outra pessoa usam c
 
 O nome segue o mesmo comportamento: em “É para mim”, mostra o nome da conta em Input desabilitado, com cursor `not-allowed` no contêiner e rótulo. Em “Para outra pessoa”, permanece editável e obrigatório. A criação para si continua obtendo o nome no servidor; não depende de enviar o campo desabilitado. Asserções E2E de bloqueio e edição adicionadas, ainda sem execução integrada.
 
-Complemento solicitado: com um único departamento, o Input de origem fica `disabled`, com aparência de bloqueado e fora da navegação por Tab. O contêiner e o rótulo usam cursor de bloqueado (not-allowed); o cursor fica no contêiner porque o Input desabilitado ignora eventos de ponteiro. O ID continua obtido da consulta para criar o chamado. Com vários departamentos, permanece o dropdown shadcn existente. Asserções E2E atualizadas para os estados desabilitado/habilitado; execução integrada continua pendente conforme descrito abaixo.
+Para atendimento próprio, com um único departamento, o Input de origem fica `disabled`, com aparência de bloqueado e fora da navegação por Tab. O contêiner e o rótulo usam cursor de bloqueado (not-allowed); o cursor fica no contêiner porque o Input desabilitado ignora eventos de ponteiro. O ID continua obtido da consulta para criar o chamado. Com vários vínculos, o usuário escolhe entre seus departamentos ativos. Ao selecionar “Para outra pessoa”, o seletor obrigatório lista todos os departamentos ativos, inclusive os de fora dos vínculos do criador. Asserções E2E atualizadas para os estados desabilitado/habilitado; execução integrada continua pendente conforme descrito abaixo.
 
 - TDD: `docker exec cifradesk-local-web-1 pnpm exec vitest run apps/web/src/lib/tickets.test.ts` inicialmente registrou **6 falhas esperadas**, pela ausência de `uploadTicketFiles`, e 5 testes existentes aprovados. Após implementação: 11 aprovados no mesmo arquivo.
 - `docker exec cifradesk-local-web-1 pnpm check`: lint e tipos aprovados; **86 testes aprovados, 47 integrações puladas**. Lint dos nove arquivos TypeScript/TSX alterados repetido após os últimos ajustes: aprovado. `git diff --check`: aprovado após remover linhas extras no fim dos arquivos.
@@ -133,3 +133,36 @@ Criação e upload são operações separadas; a interface distingue falha parci
 3. `docs: registra jornada de chamados (etapa 3.7)`: documentação vigente e evidências finais.
 
 Os três commits locais foram autorizados explicitamente pelo usuário. O hash do commit documental deve ser consultado no histórico, pois não pode constar no próprio conteúdo. Contratos e infraestrutura passaram novamente em typecheck; o código da interface corresponde ao conjunto já aprovado em build, check, integração e E2E. Push e PR permanecem expressamente fora desta tarefa. A auditoria completa contra a main remota atual continua obrigatória antes da publicação.
+
+Ao concluir a abertura e o envio de anexos, a interface confirma o número do chamado em uma notificação e retorna à tela de origem. O acesso direto ao formulário retorna a Minhas solicitações. Se o chamado foi criado e o envio de anexos falhou, o formulário exibe o erro e oferece acesso ao detalhe para conferir os arquivos.
+
+Na tabela, lista ou cartões, clicar no título abre o detalhe sobre a lista. Fechar retorna aos mesmos filtros e página. No desktop, dados e comentários ficam lado a lado; no celular, em sequência. As abas do editor definem quem pode ler a nova publicação: comentário particular para o setor responsável e público para os participantes do chamado.
+
+No detalhe, o ícone junto ao título atualiza o chamado. Integrantes do setor podem clicar em Responsáveis, pesquisar integrantes ativos por nome ou e-mail e marcar ou desmarcar cada pessoa com gravação imediata. Em Prioridade, escolher a bandeira aplica o nível imediatamente. Status, setor, título, vencimento e descrição abrem seus editores no próprio campo. A descrição vem depois dos responsáveis e da prioridade. Em telas largas, detalhes e comentários têm rolagens independentes.
+
+Status aparece na grade de dados com um indicador circular. O seletor permite pesquisar e agrupa as opções em Não iniciado, Ativo e Fechado.
+
+Para conferir a atualização, abra um chamado, clique no ícone de atualizar junto ao título e feche a notificação “Dados atualizados.”. O detalhe do mesmo chamado deve continuar aberto.
+Na visualização Tabela, cada linha mostra o setor em etiqueta, o status por nome e cor e o nome da prioridade ao lado da bandeira.
+
+Quando o envio de um comentário falha, o editor mantém o rascunho e anuncia o erro junto ao formulário. Se o servidor pode ter recebido a mensagem, a ação “Tentar o mesmo envio” permanece acessível no celular e reutiliza a identificação do envio anterior.
+
+Em Minhas solicitações, Tabela e Kanban compartilham os filtros e a paginação. O Kanban agrupa os chamados da página por status. Selecione o título para abrir o detalhe.
+
+Na fila dos setores, arraste o cartão até o status desejado ou use o botão Mover no cartão. O quadro mantém todas as colunas como destinos mesmo com filtros ativos. Quando o destino exige motivo, orientação ou solução, o sistema solicita o texto antes de salvar.
+
+A conversa no detalhe do chamado agrupa os comentários por dia no horário de São Paulo. No desktop, o histórico rola acima do editor. O campo de texto mostra o contador no canto inferior e o botão de clipe permite anexar arquivos.
+
+Em Anexos privados, arraste os arquivos ou use Selecionar arquivos, confira a seleção e clique em Enviar anexos. É possível remover um arquivo do lote antes do envio.
+
+A paginação compartilhada mostra o total de registros à esquerda e agrupa as setas e a indicação Página X de Y à direita, sem divisória superior.
+
+Nos comentários, os 20 mais recentes aparecem primeiro. Quando há mensagens mais antigas, Mostrar comentários anteriores acrescenta o próximo lote à conversa.
+
+Para consultar as versões de um comentário, abra o menu de três pontos no cabeçalho e selecione Versões. O menu aparece para quem pode consultar esse histórico.
+
+Em Minhas solicitações e Fila dos meus setores, Sem filtro inclui chamados fechados. Marque um ou mais status para exibir chamados que correspondam a qualquer um deles. O campo mostra as três primeiras etiquetas e a quantidade adicional; o X limpa a seleção.
+
+O filtro de setor segue o mesmo padrão do filtro de status. Selecione vários setores, carregue mais opções pelo menu e use o X para limpar apenas os setores.
+
+Na fila de Setores, o filtro de responsáveis lista as pessoas atribuídas a chamados dos setores do usuário. A seleção combina com status e setor e vale para Tabela e Kanban.
