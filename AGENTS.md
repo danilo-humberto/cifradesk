@@ -34,3 +34,9 @@
 - Quando uma atualização depender de uma decisão ainda não aprovada ou de acesso externo não autorizado, registre a pendência e seu impacto; não declare a documentação concluída enquanto houver atualização necessária pendente.
 
 Estas instruções se aplicam a todo o projeto e complementam as demais instruções fornecidas pelo usuário.
+
+## 5. Estados de carregamento
+
+- Use o Skeleton do shadcn/ui para representar conteúdo em carregamento. Componha os blocos conforme a estrutura final da tela, lista, cartão ou campo. Preserve dados já visíveis durante atualizações em segundo plano.
+- Informe a espera aos leitores de tela e respeite a preferência por movimento reduzido. Em ações em andamento, mantenha o botão identificado e indique o progresso sem substituir o formulário inteiro.
+- Use as mesmas colunas, proporções, espaçamentos e quebras responsivas da tela carregada. Cada rota assíncrona e cada visualização de dados deve usar a composição correspondente.

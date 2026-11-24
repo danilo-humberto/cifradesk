@@ -1,8 +1,9 @@
 'use client';
+import { Skeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
 import Image from 'next/image';
 import localFont from 'next/font/local';
-import { CircleCheck, Eye, EyeOff, LoaderCircle } from 'lucide-react';
+import { CircleCheck, Eye, EyeOff } from 'lucide-react';
 import logo from '@/assets/logo-cifra.png';
 import { feedback } from '@/lib/feedback';
 import { useRouter } from 'next/navigation';
@@ -86,7 +87,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
             </div>
           </div>}
           {message && <p id="auth-error" className="feedback-inline-error">{message}</p>}
-          <Button className="h-12 w-full" type="submit" disabled={!mounted || pending}>{pending && <LoaderCircle className="animate-spin motion-reduce:animate-none" aria-hidden="true" />}{pending ? 'Aguarde…' : copy[mode][2]}</Button>
+          <Button className="h-12 w-full" type="submit" disabled={!mounted || pending}>{pending && <Skeleton aria-hidden="true" className="size-4 rounded-full bg-current opacity-50" />}{pending ? 'Aguarde…' : copy[mode][2]}</Button>
         </form>}
         {!success && <div className="auth-links">
           {mode === 'login' ? <Link className="underline" href="/forgot-password">Esqueci minha senha</Link> : <Link className="underline" href="/login">Voltar para entrar</Link>}

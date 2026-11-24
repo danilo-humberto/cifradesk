@@ -1,4 +1,6 @@
 'use client';
+import { Skeleton } from '@/components/ui/skeleton';
+import { LoadingContent } from '@/components/loading-content';
 import { PaginationFooter } from '@/components/pagination-footer';
 import { useRef, useState, useSyncExternalStore, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -16,7 +18,6 @@ import { loadPeople, toggleVisible, addSelected } from '@/lib/member-selection';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Spinner } from '@/components/ui/spinner';
 import { Building2, Search, UserPlus, Users, Plus } from 'lucide-react';
 import { initials } from '@/lib/tickets';
 
@@ -69,7 +70,7 @@ function Members({ department, mutate, busy }: { department: PublicDepartment; m
   const [page, setPage] = useState(1);
   const members = useQuery({ queryKey: ['admin', 'members', department.id, page], queryFn: () => api<Result<PublicUser>>('departments/' + department.id + '/members?page=' + page) });
   return <Card className="space-y-4 p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="font-semibold">Integrantes de {department.name}</h2><MemberPicker department={department} busy={busy} /></div>
-    {members.isPending && <p role="status">Carregando pessoas…</p>}
+    {members.isPending && <LoadingContent label="Carregando pessoas…" shape="members" />}
     {members.error && <p role="alert">{members.error.message}</p>}
     {members.data?.items.length === 0 && <p>Nenhum integrante neste setor.</p>}
     {members.data?.items.map(user => <div key={user.id} className="flex flex-wrap items-center justify-between gap-3 border-t pt-3"><span className="break-all">{user.name} · {user.email}</span><ConfirmButton label="Remover vínculo" description={'Remover ' + user.name + ' deste setor?'} disabled={busy} onConfirm={() => { void mutate('departments/' + department.id + '/members/' + user.id, 'DELETE', {}); }} /></div>)}
@@ -113,7 +114,8 @@ function MemberPicker({ department, busy }: { department: PublicDepartment; busy
       const result = await addSelected(selectedIds, userId => api('departments/' + department.id + '/members', 'POST', { userId }));
       setSelected(result.remaining);
       if (result.error) setError(`${result.added.length} integrante(s) adicionado(s). ${result.error} As seleções restantes foram preservadas.`);
-      if (result.added.length) feedback.success(`${result.added.length} integrante(s) adicionado(s).`);
+      if (result.error) feedback.error(result.error);
+      else if (result.added.length) feedback.success(`${result.added.length} integrante(s) adicionado(s).`);
       await query.invalidateQueries({ queryKey: ['admin'] });
       if (!result.error) setOpen(false);
     } finally { savingRef.current = false; setSaving(false); }
@@ -126,7 +128,7 @@ function MemberPicker({ department, busy }: { department: PublicDepartment; busy
         <search className="space-y-2 px-6 pt-5"><Label htmlFor="member-search">Buscar usuários</Label><Input id="member-search" className="h-11" name="search" type="search" placeholder="Nome ou e-mail" autoComplete="off" autoCapitalize="none" spellCheck={false} value={search} disabled={saving} onChange={event => setSearch(event.target.value)} /></search>
         <div className="flex flex-wrap items-center justify-between gap-2 px-6 py-4"><span role="status" className="text-sm text-muted-foreground">{selectedIds.length} selecionado(s)</span><Button type="button" variant="outline" disabled={locked || !visibleIds.length} onClick={() => setSelected(current => toggleVisible(current, visibleIds))}>{allSelected ? 'Desmarcar todos' : 'Marcar todos'}</Button><p className="w-full text-xs text-muted-foreground">A seleção em grupo considera os resultados desta busca.</p></div>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-4" aria-busy={directory.isFetching}>
-          {directory.isFetching ? <p role="status" className="flex items-center gap-2 py-6"><Spinner aria-hidden="true" />Carregando usuários…</p> : directory.error ? <div className="space-y-3"><p role="alert">{directory.error.message}</p><Button type="button" variant="outline" onClick={() => void directory.refetch()}>Tentar novamente</Button></div> : <fieldset disabled={saving || busy}><legend className="sr-only">Usuários disponíveis</legend><div className="space-y-2">{visible.map(user => {
+          {directory.isPending ? <LoadingContent label="Carregando usuários…" shape="directory" /> : directory.error ? <div className="space-y-3"><p role="alert">{directory.error.message}</p><Button type="button" variant="outline" onClick={() => void directory.refetch()}>Tentar novamente</Button></div> : <fieldset disabled={saving || busy}><legend className="sr-only">Usuários disponíveis</legend><div className="space-y-2">{visible.map(user => {
             const member = memberIds.has(user.id);
             const disabled = !eligible.has(user.id);
             return <div key={user.id} className="flex min-h-16 items-center gap-3 rounded-lg border px-3 has-[[data-state=checked]]:border-primary/40 has-[[data-state=checked]]:bg-primary/10">
@@ -135,7 +137,7 @@ function MemberPicker({ department, busy }: { department: PublicDepartment; busy
             </div>;
           })}{!visible.length && <p className="py-6 text-sm text-muted-foreground">Nenhum usuário encontrado.</p>}</div></fieldset>}
         </div>
-        <div className="space-y-3 border-t bg-background p-6">{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={saving} onClick={() => setOpen(false)}>Cancelar</Button><Button type="submit" disabled={locked || !selectedIds.length || !department.active}>{saving && <Spinner aria-hidden="true" />}{saving ? 'Adicionando…' : `Adicionar selecionados (${selectedIds.length})`}</Button></div></div>
+        <div className="space-y-3 border-t bg-background p-6">{error && <p role="alert" className="text-sm text-destructive">{error}</p>}<div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={saving} onClick={() => setOpen(false)}>Cancelar</Button><Button type="submit" disabled={locked || !selectedIds.length || !department.active}>{saving && <Skeleton aria-hidden="true" className="size-4 rounded-full bg-current opacity-50" />}{saving ? 'Adicionando…' : `Adicionar selecionados (${selectedIds.length})`}</Button></div></div>
       </form>
     </SheetContent>
   </Sheet>;
@@ -155,7 +157,7 @@ export function AdminPanel() {
   const departments = useQuery({ queryKey: ['admin', 'departments', page], queryFn: () => api<Result<PublicDepartment>>('departments?page=' + page), enabled: section === 'departments' });
   async function mutate(path: string, method: string, data?: unknown) {
     setBusy(true); setError('');
-    try { await api(path, method, data); feedback.success('Alteração salva.'); return true; }
+    try { await api(path, method, data); feedback.success('Alteração salva.', method === 'DELETE' ? 'Vínculo removido' : method === 'POST' && path === 'departments' ? 'Setor criado' : 'Alteração concluída'); return true; }
     catch (error) { const text = error instanceof Error ? error.message : 'Falha de conexão.'; setError(text); feedback.error(text); return false; }
     finally { await query.invalidateQueries({ queryKey: ['admin'] }); setBusy(false); }
   }
@@ -189,7 +191,7 @@ export function AdminPanel() {
             <div className="space-y-2"><Label htmlFor="new-name">Nome</Label><Input id="new-name" name="name" required maxLength={120} disabled={busy} autoComplete={section === 'users' ? 'name' : 'off'} /></div>
             {section === 'users' && <div className="space-y-2"><Label htmlFor="new-email">E-mail</Label><Input id="new-email" name="email" type="email" required maxLength={254} disabled={busy} autoComplete="email" /></div>}
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-            <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setCreating(false)}>Cancelar</Button><Button disabled={busy || !mounted}>{busy && <Spinner aria-hidden="true" />}{section === 'users' ? 'Enviar convite' : 'Criar setor'}</Button></div>
+            <div className="flex justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => setCreating(false)}>Cancelar</Button><Button disabled={busy || !mounted}>{busy && <Skeleton aria-hidden="true" className="size-4 rounded-full bg-current opacity-50" />}{section === 'users' ? 'Enviar convite' : 'Criar setor'}</Button></div>
           </form>
         </DialogContent>
       </Dialog>
@@ -199,14 +201,14 @@ export function AdminPanel() {
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(16rem,0.8fr)_minmax(0,1.6fr)]">
         <Card className="min-w-0 gap-4 p-3">
           <div className="space-y-2 px-1"><Label htmlFor="admin-search">Buscar nesta página</Label><div className="relative"><Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-muted-foreground" /><Input id="admin-search" className="pl-9" placeholder={section === 'users' ? 'Nome ou e-mail' : 'Nome do setor'} value={search} disabled={busy} onChange={event => { setSearch(event.target.value); setSelectedId(''); setShowMembers(false); }} /></div></div>
-          {current.isPending ? <div role="status" className="flex min-h-40 items-center justify-center gap-2 text-sm text-muted-foreground"><Spinner aria-hidden="true" />Carregando…</div> : current.error ? <div className="space-y-3 p-3"><p role="alert" className="text-sm">{current.error.message}</p><Button variant="outline" onClick={() => void current.refetch()}>Tentar novamente</Button></div> : !hasItems ? <p className="p-4 text-sm text-muted-foreground">{term ? 'Nenhum resultado nesta página. Tente outro termo ou avance a página.' : 'Nenhum registro encontrado.'}</p> : <ul aria-label={section === 'users' ? 'Lista de usuários' : 'Lista de setores'} className="space-y-1">
+          {current.isPending ? <LoadingContent label="Carregando…" shape="adminList" /> : current.error ? <div className="space-y-3 p-3"><p role="alert" className="text-sm">{current.error.message}</p><Button variant="outline" onClick={() => void current.refetch()}>Tentar novamente</Button></div> : !hasItems ? <p className="p-4 text-sm text-muted-foreground">{term ? 'Nenhum resultado nesta página. Tente outro termo ou avance a página.' : 'Nenhum registro encontrado.'}</p> : <ul aria-label={section === 'users' ? 'Lista de usuários' : 'Lista de setores'} className="space-y-1">
             {section === 'users' ? visibleUsers.map(user => <li key={user.id}><Button type="button" variant="ghost" disabled={busy} aria-label={'Selecionar usuário ' + user.name} aria-pressed={selectedUser?.id === user.id} onClick={() => setSelectedId(user.id)} className="h-auto w-full min-w-0 justify-start gap-3 whitespace-normal border border-transparent px-3 py-3 text-left transition-colors duration-200 aria-pressed:border-primary/40 aria-pressed:bg-primary/10">
               <Avatar className="size-9 shrink-0"><AvatarFallback>{initials(user.name)}</AvatarFallback></Avatar><span className="min-w-0 flex-1"><span className="block truncate font-medium">{user.name}</span><span className="block truncate text-xs font-normal text-muted-foreground">{user.email}</span></span><Badge variant="secondary" className={styles.statusBadge} data-status={user.status}>{userStatus[user.status]}</Badge>
             </Button></li>) : visibleDepartments.map(item => <li key={item.id}><Button type="button" variant="ghost" disabled={busy} aria-label={'Selecionar setor ' + item.name} aria-pressed={selectedDepartment?.id === item.id} onClick={() => { setSelectedId(item.id); setShowMembers(false); }} className="h-auto w-full min-w-0 justify-start gap-3 whitespace-normal border border-transparent px-3 py-3 text-left transition-colors duration-200 aria-pressed:border-primary/40 aria-pressed:bg-primary/10"><span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted"><Building2 aria-hidden="true" /></span><span className="min-w-0 flex-1 truncate">{item.name}</span><Badge variant="secondary" className={styles.statusBadge} data-status={item.active ? 'ACTIVE' : 'DISABLED'}>{item.active ? 'Ativo' : 'Desativado'}</Badge></Button></li>)}
           </ul>}
         </Card>
         <div className="min-w-0 space-y-5" aria-busy={current.isFetching}>
-          {current.isPending ? <Card className="min-h-80 items-center justify-center p-6"><Spinner className="size-8" aria-label="Carregando detalhes" /></Card> : current.error || !hasItems ? <Card className="min-h-80 items-center justify-center gap-3 p-6 text-center"><div className="rounded-xl bg-muted p-3">{section === 'users' ? <Users aria-hidden="true" /> : <Building2 aria-hidden="true" />}</div><h2 className="font-semibold">{current.error ? 'Não foi possível carregar os detalhes' : 'Nenhum item para exibir'}</h2><p className="max-w-sm text-sm text-muted-foreground">{term ? 'Ajuste a busca para selecionar um resultado.' : section === 'users' ? 'Convide uma pessoa para começar.' : 'Crie um setor para organizar a equipe.'}</p></Card> : section === 'users' && selectedUser ? <UserRow key={selectedUser.id + selectedUser.name} user={selectedUser} mutate={mutate} busy={busy} /> : selectedDepartment ? <>
+          {current.isPending ? <Card className="min-h-80 p-6"><LoadingContent label="Carregando detalhes" shape={section === 'users' ? 'userDetail' : 'departmentDetail'} /></Card> : current.error || !hasItems ? <Card className="min-h-80 items-center justify-center gap-3 p-6 text-center"><div className="rounded-xl bg-muted p-3">{section === 'users' ? <Users aria-hidden="true" /> : <Building2 aria-hidden="true" />}</div><h2 className="font-semibold">{current.error ? 'Não foi possível carregar os detalhes' : 'Nenhum item para exibir'}</h2><p className="max-w-sm text-sm text-muted-foreground">{term ? 'Ajuste a busca para selecionar um resultado.' : section === 'users' ? 'Convide uma pessoa para começar.' : 'Crie um setor para organizar a equipe.'}</p></Card> : section === 'users' && selectedUser ? <UserRow key={selectedUser.id + selectedUser.name} user={selectedUser} mutate={mutate} busy={busy} /> : selectedDepartment ? <>
             <DepartmentRow key={selectedDepartment.id + selectedDepartment.name} department={selectedDepartment} mutate={mutate} busy={busy} onMembers={() => setShowMembers(value => !value)} />
             {showMembers && <Members key={selectedDepartment.id} department={selectedDepartment} mutate={mutate} busy={busy} />}
           </> : null}
