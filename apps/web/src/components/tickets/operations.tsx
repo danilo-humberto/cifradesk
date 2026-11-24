@@ -1,78 +1,114 @@
 'use client';
-import { PaginationFooter } from '@/components/pagination-footer';
-import { useState, type FormEvent } from 'react';
-import { feedback } from '@/lib/feedback';
+
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Check } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
-import type { TicketResponse, TicketStatus, TicketPriority } from '@cifradesk/contracts/tickets';
+import type { TicketResponse, TicketStatus } from '@cifradesk/contracts/tickets';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { Card } from '@/components/ui/card';
-import { Choice, DepartmentChoice, QueryError } from './shared';
-import { postTicket, ticketApi, TicketApiError, statusLabels, priorityLabels, type OptionPage } from '@/lib/tickets';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { DepartmentChoice } from './shared';
+import { feedback } from '@/lib/feedback';
+import { postTicket, ticketApi, TicketApiError, statusLabels, type OptionPage } from '@/lib/tickets';
 
-export function TicketOperations({ userId, ticket, refresh }: { userId: string; ticket: TicketResponse; refresh: () => Promise<void> }) {
-  // Freeze the editing baseline: background refetch must never advance expectedVersion.
-  const [baseline] = useState(ticket);
-  const [operation, setOperation] = useState('status');
-  const [status, setStatus] = useState<TicketStatus>(baseline.status);
-  const [priority, setPriority] = useState<TicketPriority>(baseline.priority);
+const statusColors: Record<TicketStatus, string> = {
+  OPEN: 'text-muted-foreground', PENDING: 'text-amber-500', IN_PROGRESS: 'text-violet-500',
+  DONE: 'text-emerald-500', REVIEW: 'text-orange-500', BLOCKED: 'text-rose-500', CLOSED: 'text-green-600'
+};
+const groups: { label: string; states: TicketStatus[] }[] = [
+  { label: 'Não iniciado', states: ['OPEN'] },
+  { label: 'Ativo', states: ['PENDING', 'IN_PROGRESS', 'DONE', 'REVIEW', 'BLOCKED'] },
+  { label: 'Fechado', states: ['CLOSED'] }
+];
+
+export function StatusDot({ status }: { status: TicketStatus }) {
+  return <span aria-hidden="true" className={`inline-flex size-3.5 shrink-0 items-center justify-center rounded-full border-2 ${statusColors[status]} ${status === 'OPEN' ? 'border-dashed' : ''}`}>
+    {status !== 'OPEN' && <span className="size-1.5 rounded-full bg-current" />}
+  </span>;
+}
+type Field = 'status' | 'department' | 'title' | 'description' | 'dueDate';
+const labels = { status: 'Status', department: 'Setor', title: 'Título', description: 'Solicitação', dueDate: 'Vencimento' };
+type Props = { field: Field; ticket: TicketResponse; userId: string; refresh: () => Promise<void> };
+
+export function TicketFieldEditor({ children, ...props }: Props & { children: ReactNode }) {
+  const { field, ticket, userId } = props;
+  const [baseline, setBaseline] = useState<TicketResponse | null>(null);
+  const members = useQuery({ queryKey: ['tickets', userId, 'members', ticket.department.id, 1],
+    queryFn: ({ signal }) => ticketApi<OptionPage>(`/api/tickets/options?scope=members&departmentId=${ticket.department.id}&page=1`, { signal }), retry: false });
+  const readOnly = !members.data || !!members.error || (field === 'department' && ['CLOSED', 'DONE'].includes(ticket.status));
+  if (readOnly) return <span>{children}</span>;
+  return <Popover open={!!baseline} onOpenChange={next => setBaseline(next ? ticket : null)}>
+    <PopoverTrigger asChild><Button variant="ghost" aria-label={`Editar ${labels[field]}`} className="h-auto max-w-full justify-start whitespace-pre-wrap px-1 py-1 text-left text-[inherit] font-[inherit] wrap-anywhere">{children}</Button></PopoverTrigger>
+    <PopoverContent aria-label={labels[field]} className="w-80 space-y-3 p-4">
+      {baseline && <FieldForm {...props} ticket={baseline} close={() => setBaseline(null)} />}
+    </PopoverContent>
+  </Popover>;
+}
+
+export function statusRequirement(current: TicketStatus, next: TicketStatus) {
+    if (current === 'CLOSED' || next === 'BLOCKED' || (next === 'CLOSED' && ['OPEN', 'PENDING'].includes(current))) return 'reason';
+    if (next === 'REVIEW') return 'reviewGuidance';
+    if (next === 'DONE') return 'solution';
+    return null;
+  }
+export function FieldForm({ field, ticket, userId, refresh, close, destination }: Props & { close: () => void; destination?: TicketStatus }) {
+  const [status, setStatus] = useState<TicketStatus>(destination ?? ticket.status);
+  const [search, setSearch] = useState('');
+  const visibleGroups = groups.map(group => ({ ...group, states: group.states.filter(id => statusLabels[id].normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().includes(search.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase())) })).filter(group => group.states.length);
   const [departmentId, setDepartment] = useState('');
-  const [assigned, setAssigned] = useState(baseline.assignees.map(person => person.id));
-  const [memberPage, setMemberPage] = useState(1);
   const [busy, setBusy] = useState(false);
-  const [conflict, setConflict] = useState(false);
   const [error, setError] = useState('');
-  const members = useQuery({ queryKey: ['tickets', userId, 'members', ticket.department.id, memberPage], queryFn: ({ signal }) => ticketApi<OptionPage>(`/api/tickets/options?scope=members&departmentId=${ticket.department.id}&page=${memberPage}`, { signal }), retry: false });
-  const needsReason = operation === 'transfer' || operation === 'reopen' || (operation === 'status' && (status === 'BLOCKED' || (baseline.status === 'CLOSED' && status !== 'CLOSED') || (status === 'CLOSED' && ['OPEN', 'PENDING'].includes(baseline.status))));
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); if (busy || conflict) return;
-    const form = new FormData(event.currentTarget);
+  const [conflict, setConflict] = useState(false);
+  const [reopen, setReopen] = useState(false);
+  const requiredText = field === 'department' ? 'reason' : field === 'status' && status !== ticket.status ? statusRequirement(ticket.status, status) : null;
+  const operation = field === 'department' ? 'transfer' : field === 'status' ? (reopen ? 'reopen' : 'status') : 'update';
+  async function save(change: Record<string, unknown>) {
+    if (busy || conflict) return;
     setBusy(true); setError('');
-    const data: Record<string, unknown> = { expectedVersion: baseline.version };
-    if (operation === 'status') {
-      data.status = status;
-      if (status === 'REVIEW') data.reviewGuidance = form.get('reviewGuidance');
-      if (status === 'DONE') data.solution = form.get('solution');
-    }
-    if (needsReason) data.reason = form.get('reason');
-    if (operation === 'transfer') data.departmentId = departmentId;
-    if (operation === 'assign') data.userIds = assigned;
-    if (operation === 'update') {
-      data.title = form.get('title'); data.description = form.get('description'); data.priority = priority;
-      const dueDate = String(form.get('dueDate') ?? '') || null;
-      // Preserve overdue deadlines when the user only changes another field.
-      if (dueDate !== baseline.dueDate) data.dueDate = dueDate;
-    }
-    try { await postTicket(`/api/tickets/${ticket.id}/operations/${operation}`, data); await refresh(); }
-    catch (error) {
-      setConflict(error instanceof TicketApiError && error.status === 409);
-      const text = error instanceof Error ? error.message : 'Falha de conexão.';
-      setError(text); feedback.error(text);
+    try {
+      await postTicket(`/api/tickets/${ticket.id}/operations/${operation}`, { expectedVersion: ticket.version, ...change });
+      await refresh(); close();
+    } catch (cause) {
+      const text = cause instanceof Error ? cause.message : 'Falha ao salvar.';
+      setError(text); feedback.error(text); setConflict(cause instanceof TicketApiError && cause.status === 409);
     } finally { setBusy(false); }
   }
-  if (members.isPending) return <p role="status">Verificando ações disponíveis…</p>;
-  if (members.error instanceof TicketApiError && [403, 404].includes(members.error.status)) return <p className="text-muted-foreground">Você pode acompanhar este chamado. O atendimento é feito pelos integrantes ativos do setor.</p>;
-  if (members.error) return <QueryError error={members.error} reload={() => void members.refetch()} />;
-  const options = [{ id: 'status', name: 'Alterar status' }, { id: 'assign', name: 'Definir responsáveis' }, { id: 'update', name: 'Editar dados, prioridade e prazo' }, ...(!['DONE', 'CLOSED'].includes(baseline.status) ? [{ id: 'transfer', name: 'Transferir setor' }] : []), ...(baseline.status === 'CLOSED' ? [{ id: 'reopen', name: 'Reabrir chamado' }] : [])];
-  return <Card className="p-5"><h2 className="text-lg font-semibold">Atendimento</h2>
-    {error && <p id="operation-error" className="feedback-inline-error">{error}</p>}
-    {(conflict || baseline.version !== ticket.version) && <div className="space-y-3"><p>O chamado mudou. Recarregue para revisar os dados atuais. Seu rascunho será descartado; nada será reenviado automaticamente.</p><Button type="button" disabled={busy} onClick={() => void refresh()}>Recarregar chamado</Button></div>}
-    <form method="post" onSubmit={submit} aria-label="Atendimento do chamado" aria-describedby={error ? 'operation-error' : undefined} className="space-y-4" aria-busy={busy}>
-      <fieldset disabled={busy || conflict || baseline.version !== ticket.version} className="space-y-4"><legend className="sr-only">Operação e dados do atendimento</legend>
-        <Choice id="operation" label="Ação" value={operation} onChange={setOperation} options={options} />
-        {operation === 'status' && <><Choice id="new-status" label="Novo status" value={status} onChange={value => setStatus(value as TicketStatus)} options={Object.entries(statusLabels).map(([id, name]) => ({ id, name }))} />{['IN_PROGRESS', 'REVIEW', 'DONE'].includes(status) && baseline.assignees.length === 0 && <p>Defina pelo menos um responsável antes de entrar neste status.</p>}
-          {status === 'REVIEW' && <div className="space-y-2"><Label htmlFor="reviewGuidance">O que precisa ser revisto? (interno, obrigatório)</Label><Textarea id="reviewGuidance" name="reviewGuidance" required maxLength={10000} /></div>}
-          {status === 'DONE' && <div className="space-y-2"><Label htmlFor="solution">Resumo da solução (compartilhado, obrigatório)</Label><Textarea id="solution" name="solution" required maxLength={10000} /></div>}
-        </>}
-        {operation === 'update' && <><div className="space-y-2"><Label htmlFor="edit-title">Título</Label><Input id="edit-title" name="title" defaultValue={baseline.title} required minLength={5} maxLength={150} /></div><div className="space-y-2"><Label htmlFor="edit-description">Descrição</Label><Textarea id="edit-description" name="description" defaultValue={baseline.description} required minLength={10} maxLength={10000} /></div><Choice id="priority" label="Prioridade" value={priority} onChange={value => setPriority(value as TicketPriority)} options={Object.entries(priorityLabels).map(([id, name]) => ({ id, name }))} /><div className="space-y-2"><Label htmlFor="dueDate">Vencimento (opcional, America/Sao_Paulo)</Label><Input id="dueDate" name="dueDate" type="date" defaultValue={baseline.dueDate ?? ''} /><p className="text-sm text-muted-foreground">Ao alterar, escolha hoje ou uma data futura. Deixe vazio para remover o prazo.</p></div></>}
-        {operation === 'assign' && <fieldset className="space-y-3"><legend>Responsáveis ativos do setor</legend>{members.data?.items.map(person => <div key={person.id} className="flex items-center gap-3"><Checkbox id={'assignee-' + person.id} checked={assigned.includes(person.id)} onCheckedChange={checked => setAssigned(ids => checked === true ? [...new Set([...ids, person.id])] : ids.filter(id => id !== person.id))} /><Label className="min-h-10 flex-1 py-2" htmlFor={'assignee-' + person.id}>{person.name}</Label></div>)}<p>{assigned.length} selecionado(s), incluindo outras páginas.</p>{members.data && <PaginationFooter label="Paginação dos responsáveis" page={memberPage} total={members.data.total} busy={members.isFetching} onChange={setMemberPage} />}</fieldset>}
-        {operation === 'transfer' && <DepartmentChoice userId={userId} scope="destinations" id="transfer-department" label="Novo setor (obrigatório)" value={departmentId} onChange={setDepartment} exclude={baseline.department.id} />}
-        {needsReason && <div className="space-y-2"><Label htmlFor="reason">Motivo (interno, obrigatório)</Label><Textarea id="reason" name="reason" required maxLength={10000} /></div>}
-        <Button type="submit" disabled={busy}>{busy ? 'Salvando…' : 'Salvar alteração'}</Button>
-      </fieldset>
-    </form>
-  </Card>;
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const change: Record<string, unknown> = field === 'department' ? { departmentId } : field === 'status' ? (reopen ? {} : { status }) : { [field]: form.get(field) || null };
+    if (requiredText) change[requiredText] = form.get(requiredText);
+    for (const key of ['solution', 'reviewGuidance']) if (form.has(key)) change[key] = form.get(key);
+    void save(change);
+  }
+  return <form onSubmit={submit} className="space-y-3">
+    {error && <p role="alert">{error}</p>}
+    {conflict && <Button type="button" onClick={async () => { await refresh(); close(); }}>Recarregar chamado</Button>}
+    <fieldset disabled={busy || conflict} className="space-y-3"><legend className="mb-2 font-semibold">{labels[field]}</legend>
+      {field === 'status' && !destination && <>
+        <Input type="search" aria-label="Pesquisar status" placeholder="Pesquisar…" value={search} onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} />
+        <div className="max-h-72 overflow-y-auto">
+          {visibleGroups.map(group => <div key={group.label} role="group" aria-label={group.label} className="space-y-1 border-b py-2 last:border-b-0">
+            <p className="px-2 text-xs text-muted-foreground">{group.label}</p>
+            {group.states.map(next => <Button key={next} type="button" variant="ghost" aria-pressed={next === status}
+              className="w-full justify-start gap-2 aria-pressed:bg-muted disabled:opacity-100" disabled={next === ticket.status}
+              onClick={() => { setReopen(false); setStatus(next); if (!statusRequirement(ticket.status, next)) void save({ status: next }); }}>
+              <StatusDot status={next} />{statusLabels[next]}{next === status && <Check aria-hidden="true" className="ml-auto size-4" />}
+            </Button>)}
+          </div>)}
+          {!visibleGroups.length && <p className="p-2 text-sm text-muted-foreground">Nenhum status encontrado.</p>}
+        </div>
+      </>}
+      {field === 'status' && !destination && ticket.status === 'CLOSED' && <Button type="button" variant="outline" onClick={() => { setReopen(true); setStatus('PENDING'); }}>Reabrir chamado</Button>}
+      {field === 'department' && <DepartmentChoice userId={userId} scope="destinations" id="transfer-department" label="Novo setor" value={departmentId} onChange={setDepartment} exclude={ticket.department.id} />}
+      {field === 'title' && <Input name={field} aria-label="Título" defaultValue={ticket.title} required minLength={5} maxLength={150} />}
+      {field === 'description' && <Textarea name={field} aria-label="Solicitação" defaultValue={ticket.description} required minLength={10} maxLength={10000} />}
+      {field === 'dueDate' && <Input name={field} aria-label="Vencimento" type="date" defaultValue={ticket.dueDate ?? ''} />}
+      {requiredText && <Label className="grid gap-2">{requiredText === 'reason' ? 'Motivo (interno, obrigatório)' : requiredText === 'reviewGuidance' ? 'O que precisa ser revisto? (interno, obrigatório)' : 'Resumo da solução (compartilhado, obrigatório)'}<Textarea name={requiredText} required maxLength={10000} /></Label>}
+      {field === 'status' && requiredText === 'reason' && ['DONE', 'REVIEW'].includes(status) && <Label>{status === 'DONE' ? 'Resumo da solução' : 'O que precisa ser revisto?'}<Textarea name={status === 'DONE' ? 'solution' : 'reviewGuidance'} required maxLength={10000} /></Label>}
+      {(field !== 'status' || requiredText) && <Button type="submit" disabled={field === 'department' && !departmentId}>Salvar alteração</Button>}
+    </fieldset>
+  </form>;
 }
