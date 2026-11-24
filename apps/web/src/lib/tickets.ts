@@ -1,5 +1,6 @@
 import type { TicketStatus, TicketPriority } from '@cifradesk/contracts/tickets';
 
+export const badgeColors = { OPEN: 'bg-muted text-foreground', PENDING: 'bg-amber-300 text-amber-950', IN_PROGRESS: 'bg-violet-700 text-white', REVIEW: 'bg-orange-700 text-white', DONE: 'bg-emerald-700 text-white', CLOSED: 'bg-green-800 text-white', BLOCKED: 'bg-rose-700 text-white' };
 export const statusLabels: Record<TicketStatus, string> = { OPEN: 'ABERTA', PENDING: 'PENDENTE', IN_PROGRESS: 'EM PROGRESSO', DONE: 'FEITO', REVIEW: 'REVISÃO', BLOCKED: 'BLOCKED', CLOSED: 'FECHADA' };
 export const priorityLabels: Record<TicketPriority, string> = { LOW: 'Baixa', NORMAL: 'Normal', HIGH: 'Alta', URGENT: 'Urgente' };
 export const ticketKeys = {

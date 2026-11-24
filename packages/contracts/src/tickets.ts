@@ -42,11 +42,13 @@ export const ticketPageInput = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(25)
 }).strict();
 export const ticketListInput = ticketPageInput.extend({
-  status: ticketStatus.optional(), departmentId: uuid.optional(), assigneeId: userId.optional()
+  status: z.string().transform(value => value.split(',')).pipe(z.array(ticketStatus).min(1).max(7)).optional(), departmentId: z.string().transform(value => value.split(',')).pipe(z.array(uuid).min(1)).optional(), assigneeId: userId.optional(), assigneeIds: z.string().transform((value, ctx) => {
+    try { return JSON.parse(value) as unknown; } catch { ctx.addIssue({ code: 'custom', message: 'Lista de responsáveis inválida.' }); return z.NEVER; }
+  }).pipe(z.array(userId).min(1)).optional()
 }).strict();
 export const ticketOptionsInput = z.discriminatedUnion('scope', [
-  z.object({ scope: z.enum(['origins', 'destinations', 'memberships']), page: z.coerce.number().int().min(1).max(100000).default(1) }).strict(),
-  z.object({ scope: z.literal('members'), departmentId: uuid, page: z.coerce.number().int().min(1).max(100000).default(1) }).strict()
+  z.object({ scope: z.enum(['origins', 'destinations', 'memberships', 'queueAssignees']), page: z.coerce.number().int().min(1).max(100000).default(1) }).strict(),
+  z.object({ scope: z.literal('members'), departmentId: uuid, search: z.string().trim().max(150).optional(), page: z.coerce.number().int().min(1).max(100000).default(1) }).strict()
 ]);
 
 export const ticketAttachmentInput = z.object({

@@ -37,6 +37,9 @@ describe.skipIf(!enabled)('authorized ticket queries in PostgreSQL', () => {
     expect((await listTicketOptions(outsider!, { scope: 'origins' })).total).toBe(0);
     await expect(listTicketOptions(admin!, { scope: 'members', departmentId: destination })).rejects.toMatchObject({ status: 404 });
     expect((await listTicketOptions(member!, { scope: 'members', departmentId: destination })).items).toEqual([{ id: member!.id, name: member!.name }]);
+    expect((await listTicketOptions(member!, { scope: 'queueAssignees' })).items).toEqual([{ id: member!.id, name: member!.name }]);
+    expect((await listTicketOptions(creator!, { scope: 'queueAssignees' })).total).toBe(0);
+    expect((await listTickets(member!, 'queue', { assigneeIds: JSON.stringify([member!.id, outsider!.id]) })).items.map(ticket => ticket.id)).toEqual([ids[0]]);
     const extra = Array.from({ length: 21 }, (_, i) => ({ id: randomUUID(), name: 'Extra ' + String(i).padStart(2, '0') }));
     await db.department.createMany({ data: extra });
     const first = await listTicketOptions(creator!, { scope: 'destinations' });
@@ -82,6 +85,8 @@ describe.skipIf(!enabled)('authorized ticket queries in PostgreSQL', () => {
     const first = await listTickets(member!, 'queue', { pageSize: 2 });
     const second = await listTickets(member!, 'queue', { pageSize: 2, page: 2 });
     expect([...first.items, ...second.items].map(t => t.id)).toEqual(ids.slice(0, 3).reverse());
+    expect((await listTickets(member!, 'queue', { status: 'CLOSED,OPEN', pageSize: 2 })).total).toBe(4);
+    expect((await listTickets(member!, 'queue', { departmentId: [origin, destination].join(','), status: 'CLOSED' })).total).toBe(1);
     expect(first.total).toBe(3); expect(second.total).toBe(3);
     expect((await listTickets(creator!, 'mine', { status: 'CLOSED' })).items.map(t => t.id)).toEqual([ids[3]]);
     expect((await listTickets(member!, 'queue', { assigneeId: member!.id, status: 'OPEN' })).items.map(t => t.id)).toEqual([ids[0]]);

@@ -42,12 +42,12 @@ async function authorizedTicket(tx: TicketTx, actor: TicketActor, id: string) {
 }
 export async function listTickets(actor: TicketActor, scope: 'mine' | 'queue', input: unknown) {
   ticketListScope.parse(scope);
-  const { page, pageSize, status, departmentId, assigneeId } = ticketListInput.parse(input);
+  const { page, pageSize, status, departmentId, assigneeId, assigneeIds } = ticketListInput.parse(input);
   return read(actor, async tx => {
     const where: Prisma.TicketWhereInput = { AND: [
       scope === 'mine' ? { createdById: actor.id } : sectorAccess(actor),
-      { status: status ?? { not: 'CLOSED' }, departmentId,
-        ...(assigneeId ? { assignees: { some: { userId: assigneeId } } } : {}) }
+      { status: status ? { in: status } : { not: 'CLOSED' }, departmentId: departmentId ? { in: departmentId } : undefined,
+        ...(assigneeId || assigneeIds ? { assignees: { some: { userId: assigneeId ?? { in: assigneeIds } } } } : {}) }
     ] };
     const rows = await tx.ticket.findMany({ where, select: ticketSelect,
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * pageSize, take: pageSize });

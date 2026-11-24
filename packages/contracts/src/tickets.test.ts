@@ -38,7 +38,7 @@ describe('ticket contracts', () => {
     expect(ticketListInput.parse({})).toEqual({ page: 1, pageSize: 25 });
     expect(ticketListInput.safeParse({ pageSize: 101 }).success).toBe(false);
     expect(ticketListInput.safeParse({ status: 'APPROVED' }).success).toBe(false);
-    expect(ticketListInput.parse({ status: 'CLOSED' }).status).toBe('CLOSED');
+    expect(ticketListInput.parse({ status: 'CLOSED' }).status).toEqual(['CLOSED']);
   });
   it('bounds upload metadata without accepting storage keys', () => {
     const file = { originalName: 'relatorio.pdf', mimeType: 'application/pdf', size: 20 * 1024 * 1024 };

@@ -29,6 +29,14 @@ describe('opções restritas para chamados', () => {
     await listTicketOptions(actor, { scope: 'members', departmentId });
     expect(tx.departmentMembership.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { departmentId, user: { status: 'ACTIVE' } }, select: { user: { select: { id: true, name: true } } }, take: 20 }));
   });
+  it('filtra por nome ou email antes de contar e paginar os integrantes ativos', async () => {
+    tx.departmentMembership.findFirst.mockResolvedValue({ userId: actor.id });
+    await listTicketOptions(actor, { scope: 'members', departmentId, search: ' Ana ', page: 2 });
+    const match = { contains: 'Ana', mode: 'insensitive' };
+    const where = { departmentId, user: { status: 'ACTIVE', OR: [{ name: match }, { email: match }] } };
+    expect(tx.departmentMembership.findMany).toHaveBeenCalledWith(expect.objectContaining({ where, skip: 20 }));
+    expect(tx.departmentMembership.count).toHaveBeenCalledWith({ where });
+  });
   it('rejeita escopo, paginação e parâmetros extras inválidos', async () => {
     for (const input of [{ scope: 'all' }, { scope: 'origins', page: 0 }, { scope: 'members' }, { scope: 'origins', userId: 'bia' }]) await expect(listTicketOptions(actor, input)).rejects.toThrow();
   });

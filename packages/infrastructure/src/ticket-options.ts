@@ -8,10 +8,19 @@ export async function listTicketOptions(actor: TicketActor, input: unknown) {
   return database().$transaction(async tx => {
     await ticketActor(tx, actor);
     const paging = { take: 20, skip: (data.page - 1) * 20 };
+    if (data.scope === 'queueAssignees') {
+      const where: Prisma.UserWhereInput = { ticketAssignments: { some: { ticket: { department: { memberships: { some: { userId: actor.id } } } } } } };
+      const items = await tx.user.findMany({ where, ...paging, orderBy: [{ name: 'asc' }, { id: 'asc' }], select: { id: true, name: true } });
+      return { items, total: await tx.user.count({ where }), page: data.page, pageSize: 20 };
+    }
     if (data.scope === 'members') {
       const membership = await tx.departmentMembership.findFirst({ where: { userId: actor.id, departmentId: data.departmentId, department: { active: true } }, select: { userId: true } });
       if (!membership) throw new DomainError(404, 'Setor não encontrado.');
-      const where = { departmentId: data.departmentId, user: { status: 'ACTIVE' as const } };
+      const match = { contains: data.search ?? '', mode: 'insensitive' as const };
+      const where = { departmentId: data.departmentId, user: {
+        status: 'ACTIVE' as const,
+        ...(data.search ? { OR: [{ name: match }, { email: match }] } : {})
+      } };
       const rows = await tx.departmentMembership.findMany({ where, ...paging, orderBy: [{ user: { name: 'asc' } }, { userId: 'asc' }], select: { user: { select: { id: true, name: true } } } });
       return { items: rows.map(row => row.user), total: await tx.departmentMembership.count({ where }), page: data.page, pageSize: 20 };
     }

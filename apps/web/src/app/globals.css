@@ -255,3 +255,7 @@ html[data-theme-transition="radial"]::view-transition-group(root) { animation: n
   aside > [data-slot="card"]:has([aria-label="Conversa do chamado"]),
   [aria-label="Conversa do chamado"] { height: 100%; }
 }
+
+.ticket-list-filters .ticket-status-field {
+  min-height: 2.75rem;
+}
