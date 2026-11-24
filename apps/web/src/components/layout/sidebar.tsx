@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useTicketOpeningHref } from '@/lib/ticket-opening-navigation';
 import Image from 'next/image';
 import localFont from 'next/font/local';
 import { useRef, useState, type CSSProperties } from 'react';
@@ -25,6 +26,7 @@ const links = [
 ];
 
 export function AppSidebar({ isAdmin = false, user }: { isAdmin?: boolean; user: { name: string; email: string; image: string | null } }) {
+  const openingHref = useTicketOpeningHref();
   const pathname = usePathname();
   const { isMobile, setOpenMobile } = useSidebar();
   const { logout, pending, error } = useLogout();
@@ -35,7 +37,7 @@ export function AppSidebar({ isAdmin = false, user }: { isAdmin?: boolean; user:
   const activeIndex = items.findIndex(({ href }) => href === '/' ? pathname === href : pathname === href || pathname.startsWith(href + '/'));
   const menu = <SidebarMenu className="sidebar-sliding-menu" data-has-active={activeIndex >= 0} style={{ '--active-index': Math.max(activeIndex, 0) } as CSSProperties}>{items.map(({ href, label, icon: Icon }, index) => (
     <SidebarMenuItem key={href}>
-      <SidebarMenuButton asChild tooltip={label} isActive={activeIndex === index} className="sidebar-navigation-link h-10 gap-3 group-data-[collapsible=icon]:h-10! group-data-[collapsible=icon]:w-full! group-data-[collapsible=icon]:px-[7px]! [&>svg]:size-[18px]">
+      <SidebarMenuButton asChild tooltip={label} isActive={activeIndex === index} className="sidebar-navigation-link h-10 gap-3 group-data-[collapsible=icon]:h-10! group-data-[collapsible=icon]:w-full! group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&_.sidebar-label]:hidden [&>svg]:size-[18px]">
         <Link href={href} aria-label={label} onClick={closeMobile} aria-current={activeIndex === index ? 'page' : undefined}>
           <Icon aria-hidden="true" /><span className="sidebar-label">{label}</span>
         </Link>
@@ -59,8 +61,8 @@ export function AppSidebar({ isAdmin = false, user }: { isAdmin?: boolean; user:
       <SidebarContent><SidebarGroup className="px-3">{menu}</SidebarGroup></SidebarContent>
       <SidebarFooter className="gap-3 p-3">
         <SidebarMenu><SidebarMenuItem>
-          <SidebarMenuButton asChild tooltip="Abrir chamado" className="h-10 cursor-pointer justify-center gap-3 bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground group-data-[collapsible=icon]:h-10! group-data-[collapsible=icon]:w-full! group-data-[collapsible=icon]:px-[7px]!">
-            <Link href="/requests/new" aria-label="Abrir chamado" onClick={closeMobile}><Plus aria-hidden="true" /><span className="sidebar-label">Abrir chamado</span></Link>
+          <SidebarMenuButton asChild tooltip="Abrir chamado" className="sidebar-open-ticket h-10 cursor-pointer justify-center gap-3 bg-primary text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground group-data-[collapsible=icon]:h-10! group-data-[collapsible=icon]:w-full! group-data-[collapsible=icon]:p-0! group-data-[collapsible=icon]:gap-0 group-data-[collapsible=icon]:[&_.sidebar-label]:hidden">
+            <Link href={openingHref} aria-label="Abrir chamado" onClick={closeMobile}><Plus aria-hidden="true" /><span className="sidebar-label">Abrir chamado</span></Link>
           </SidebarMenuButton>
         </SidebarMenuItem></SidebarMenu>
         <Separator />

@@ -31,9 +31,13 @@ input[type="file"]:enabled::file-selector-button {
   padding-inline: 7px !important;
 }
 .sidebar-brand { overflow: hidden; }
-.sidebar-logo { transform-origin: left center; }
+.sidebar-logo { transform-origin: center; }
 .sidebar-label { white-space: nowrap; }
 [data-collapsible="icon"] .sidebar-label { opacity: 0; pointer-events: none; }
+[data-collapsible="icon"] .account-menu-trigger,
+[data-collapsible="icon"] .sidebar-brand { justify-content: center; }
+[data-collapsible="icon"] .account-menu-trigger .sidebar-label,
+[data-collapsible="icon"] .sidebar-brand .sidebar-label { display: none; }
 [data-collapsible="icon"] .sidebar-logo { transform: scale(.57); }
 .account-menu-trigger {
   width: 100% !important;
@@ -238,3 +242,7 @@ html[data-theme-transition="radial"]::view-transition-new(root) {
 html[data-theme-transition="radial"]::view-transition-old(root) { z-index: 1; }
 html[data-theme-transition="radial"]::view-transition-new(root) { z-index: 2; }
 html[data-theme-transition="radial"]::view-transition-group(root) { animation: none; }
+
+[data-collapsible="icon"] .sidebar-navigation-link { justify-content: center; }
+[data-collapsible="icon"] .sidebar-navigation-link .sidebar-label,
+[data-collapsible="icon"] .sidebar-open-ticket .sidebar-label { display: none; }

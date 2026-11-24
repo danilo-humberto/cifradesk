@@ -84,9 +84,26 @@ test('sidebar abre, fecha e identifica a página ativa', async ({ page }) => {
     await expect(trigger).toHaveAttribute('aria-expanded', 'true');
     await trigger.click();
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-    await expect(page.locator('[data-slot=sidebar-container]')).toHaveCSS('width', '56px');
+    await expect(page.locator('[data-slot=sidebar-container]')).toHaveCSS('width', '64px');
+    const navigation = page.getByRole('navigation', { name: 'Navegação principal' });
+    for (const name of ['Meu trabalho', 'Minhas solicitações', 'Setores']) {
+      const link = navigation.getByRole('link', { name, exact: true });
+      await expect.poll(() => link.evaluate(element => {
+        const bounds = element.getBoundingClientRect();
+        const icon = element.querySelector('svg')!.getBoundingClientRect();
+        return Math.abs(icon.left + icon.width / 2 - bounds.left - bounds.width / 2);
+      })).toBeLessThanOrEqual(1);
+    }
     const logo = page.getByRole('img', { name: 'Logo Cifra' });
     await expect(logo).toBeVisible();
+    const menuIcon = navigation.getByRole('link', { name: 'Minhas solicitações', exact: true }).locator('svg');
+    const centerX = (element: Element) => {
+      const bounds = element.getBoundingClientRect();
+      return bounds.left + bounds.width / 2;
+    };
+    const avatar = navigation.getByRole('button', { name: /^Menu da conta:/ }).locator('[data-slot="avatar"]');
+    await expect.poll(async () => Math.abs(await avatar.evaluate(centerX) - await menuIcon.evaluate(centerX))).toBeLessThanOrEqual(1);
+    await expect.poll(async () => Math.abs(await logo.evaluate(centerX) - await menuIcon.evaluate(centerX))).toBeLessThanOrEqual(1);
     await expect.poll(() => logo.evaluate(image => Math.round(image.getBoundingClientRect().width))).toBe(32);
     await expect.poll(() => logo.evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
     await expect(page.getByRole('button', { name: /^Menu da conta:/ })).toBeVisible();
